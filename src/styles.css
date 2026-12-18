@@ -1,0 +1,33 @@
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; background: #0f1218; color: #d8dce6;
+  font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.app { position: relative; height: 100%; overflow: hidden; }
+.empty { height: 100%; display: grid; place-items: center; color: #6b7385; }
+.panel { position: absolute; background: rgba(20, 24, 32, 0.88); border: 1px solid #2a3140;
+  border-radius: 8px; backdrop-filter: blur(6px); }
+.bar { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 6px;
+  width: min(560px, calc(100% - 32px)); }
+.bar input { flex: 1; min-width: 0; background: #0f1218; color: inherit; border: 1px solid #2a3140;
+  border-radius: 5px; padding: 8px 10px; font: inherit; }
+.bar input:focus { outline: 2px solid #4a8fd9; outline-offset: -1px; }
+.bar button { background: #4a8fd9; color: #fff; border: 0; border-radius: 5px; padding: 0 14px;
+  font: inherit; font-weight: 600; cursor: pointer; }
+.bar button:disabled { opacity: 0.6; cursor: wait; }
+.error { top: 72px; left: 50%; transform: translateX(-50%); padding: 8px 12px; color: #f2a39a;
+  border-color: #5a2d2a; }
+.info { top: 16px; left: 16px; padding: 12px 14px; min-width: 180px; }
+.repo { font-weight: 600; }
+.repo span { color: #6b7385; font-weight: 400; }
+.stats { color: #9aa2b3; margin-top: 2px; }
+.warn { color: #e8c547; margin-top: 6px; max-width: 220px; }
+.legend { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 3px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-family: ui-monospace, monospace; font-size: 12px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; }
+.legend span { margin-left: auto; color: #6b7385; }
+.help { bottom: 16px; left: 50%; transform: translateX(-50%); padding: 6px 12px; color: #8a92a3;
+  font-size: 12px; white-space: nowrap; }
+.tooltip { position: fixed; pointer-events: none; background: #f2f4f8; color: #12151c;
+  border-radius: 6px; padding: 6px 9px; max-width: 420px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+.tooltip .path { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+.tooltip .meta { color: #5a6172; font-size: 12px; }
+@media (max-width: 720px) { .help { display: none; } .info { top: 72px; } }
