@@ -153,16 +153,17 @@ function place(m, ox, oz, depth, out) {
 
 // Each ring becomes four road segments (north and south ones cover the corners).
 // A segment is a centerline from (x1, z1) to (x2, z2) with a width, at height y.
+// (nx, nz) points from the road toward the block it rings.
 // Dashes go where the outer edges of two rings touch: the middle of a street.
 function addStreets(rings, y, out) {
   const edges = []; // outer edges: { axis: "x" | "z", at, from, to, side }
   for (const r of rings) {
     const h = ROAD / 2;
     out.streets.push(
-      { x1: r.x0, z1: r.z0 + h, x2: r.x1, z2: r.z0 + h, y, width: ROAD },
-      { x1: r.x0, z1: r.z1 - h, x2: r.x1, z2: r.z1 - h, y, width: ROAD },
-      { x1: r.x0 + h, z1: r.z0 + ROAD, x2: r.x0 + h, z2: r.z1 - ROAD, y, width: ROAD },
-      { x1: r.x1 - h, z1: r.z0 + ROAD, x2: r.x1 - h, z2: r.z1 - ROAD, y, width: ROAD },
+      { x1: r.x0, z1: r.z0 + h, x2: r.x1, z2: r.z0 + h, y, width: ROAD, nx: 0, nz: 1 },
+      { x1: r.x0, z1: r.z1 - h, x2: r.x1, z2: r.z1 - h, y, width: ROAD, nx: 0, nz: -1 },
+      { x1: r.x0 + h, z1: r.z0 + ROAD, x2: r.x0 + h, z2: r.z1 - ROAD, y, width: ROAD, nx: 1, nz: 0 },
+      { x1: r.x1 - h, z1: r.z0 + ROAD, x2: r.x1 - h, z2: r.z1 - ROAD, y, width: ROAD, nx: -1, nz: 0 },
     );
     // axis "z": a line of constant z running along x. side: which way the ring lies.
     edges.push(

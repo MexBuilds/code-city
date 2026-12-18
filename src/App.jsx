@@ -109,7 +109,7 @@ export default function App() {
 
       {city && (
         <div className="panel help">
-          Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to fly · Q/E down/up · Shift for speed
+          WASD to fly · Q/E down/up · Shift for speed · Drag to look · Scroll to zoom · V for overview
         </div>
       )}
 

@@ -2,6 +2,35 @@
 
 Newest first. Each entry: what was decided, why, and what was rejected.
 
+## 2026-12-18 · Night city look (asked for directly, not a roadmap step)
+
+- **Lit windows come from a shader patch** (`onBeforeCompile` on the tower's
+  MeshStandardMaterial), not from geometry or textures. The patch draws a grid of
+  windows sized in world units (about 0.42 wide, 0.5 per floor), so tall and short
+  towers get floors of the same height. About 40% of the windows are lit, picked by a
+  hash of window, wall and tower. Most are warm and a few are cool white. The cost is
+  the same for 100 or 3,000 towers.
+- **The file-type color stays readable:** it is the facade color, and roofs glow a
+  little in it, so the legend still works from above at night.
+- **Street lights are faked:** a post on the block side of every road about every 4.5
+  units, a bright bulb, an additive halo sprite (a `Points` object) and an additive
+  light pool on the road. Rejected: real point lights, because hundreds of them would
+  be far too slow. Lamps need to know which side the block is on, so street segments
+  now carry `(nx, nz)`, pointing toward the block. This also helps cars pick a lane later.
+- **Moonlight:** dim, cool directional light that still casts shadows, plus a dim blue
+  hemisphere light. The ground, platforms and roads are near-black.
+- **Fog follows the camera:** each frame `far = distance to city center + 0.6 x city size
+  + 25`, and `near = 0.3 x far`. Fixed fog either hid the city in the overview or did
+  nothing at street level.
+- **Camera starts low** at the south edge (2.5 to 9 units high, depending on city size),
+  looking into the city. Dragging looks around a point just ahead. WASD fly level with
+  the ground at a fixed speed (5 to 40 units/s, depending on city size; Shift x3), and
+  never below the street. Before, speed grew with the distance to the orbit target,
+  which is almost zero at street level. **V** switches to the old overview, so that
+  view was not lost.
+- **Checked:** pmndrs/zustand (101 files) and vitejs/vite (3,061 files, 976 folders,
+  about 55 fps in headless Chromium) in Playwright.
+
 ## 2026-12-18 · Roadmap step 2: wider buildings
 
 - **Tower width = 1.4 + clamp((log10(size + 1) - 1) / 5, 0, 1).** This gives 10 B ~ 1.4,
@@ -28,7 +57,7 @@ Newest first. Each entry: what was decided, why, and what was rejected.
   dashes on every ring, which made double lines between blocks.
 - **Side effect:** a folder now also sits 1.25 units from neighbouring files (not 0.5).
   The ring needs that room, and 0.25 of bare platform is left between road and tower.
-- **Layout output:** `streets` holds road centerlines `{x1, z1, x2, z2, y, width}`, for the
+- **Layout output:** `streets` holds road centerlines `{x1, z1, x2, z2, y, width, nx, nz}`, for the
   cars in step 6. `centerLines` holds the dashed street middles.
 - **Rendering:** one instanced mesh for all road strips and one for all dashes. Roads have
   no pointer handlers, so they never block hovering a tower.
