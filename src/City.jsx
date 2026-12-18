@@ -79,6 +79,65 @@ function Boxes({ items, colorOf, kind, hover, setHover }) {
   );
 }
 
+// Flat boxes laid along segments: one instanced mesh for any number of them.
+function Strips({ items, color, emissive }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    items.forEach((s, i) => {
+      m.compose(new THREE.Vector3((s.x1 + s.x2) / 2, s.y + s.h / 2, (s.z1 + s.z2) / 2), q,
+        new THREE.Vector3(s.sx, s.h, s.sz));
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items]);
+  if (!items.length) return null;
+  return (
+    <instancedMesh key={items.length} ref={ref} args={[box, undefined, items.length]} receiveShadow>
+      <meshStandardMaterial color={color} emissive={emissive || "#000"} roughness={0.9} />
+    </instancedMesh>
+  );
+}
+
+const DASH = 0.45, DASH_GAP = 0.35;
+
+function Streets({ streets, centerLines }) {
+  const roads = useMemo(
+    () => streets.map((s) => {
+      const alongX = s.z1 === s.z2;
+      const len = Math.abs(alongX ? s.x2 - s.x1 : s.z2 - s.z1);
+      return { ...s, h: 0.02, sx: alongX ? len : s.width, sz: alongX ? s.width : len };
+    }),
+    [streets],
+  );
+  const dashes = useMemo(() => {
+    const out = [];
+    for (const c of centerLines) {
+      const alongX = c.z1 === c.z2;
+      const a = alongX ? c.x1 : c.z1, b = alongX ? c.x2 : c.z2;
+      const n = Math.floor((b - a + DASH_GAP) / (DASH + DASH_GAP));
+      const start = a + (b - a - (n * (DASH + DASH_GAP) - DASH_GAP)) / 2; // center the dashes
+      for (let i = 0; i < n; i++) {
+        const p0 = start + i * (DASH + DASH_GAP), p1 = p0 + DASH;
+        out.push(alongX
+          ? { x1: p0, x2: p1, z1: c.z1, z2: c.z1, y: c.y + 0.02, h: 0.01, sx: DASH, sz: 0.09 }
+          : { x1: c.x1, x2: c.x1, z1: p0, z2: p1, y: c.y + 0.02, h: 0.01, sx: 0.09, sz: DASH });
+      }
+    }
+    return out;
+  }, [centerLines]);
+  return (
+    <>
+      <Strips items={roads} color="#15171c" />
+      <Strips items={dashes} color="#d9c56a" emissive="#3a3210" />
+    </>
+  );
+}
+
 // Orbit with the mouse, plus WASD / arrow keys to glide over the city (Q/E down/up).
 function Controls({ size }) {
   const controls = useRef();
@@ -173,6 +232,7 @@ export default function City({ city, hover, setHover }) {
       </mesh>
       <Boxes items={city.folders} kind="folder" colorOf={folderColorOf} hover={hover} setHover={setHover} />
       <Boxes items={city.files} kind="file" colorOf={fileColorOf} hover={hover} setHover={setHover} />
+      <Streets streets={city.streets} centerLines={city.centerLines} />
       <Controls size={city.size} />
     </>
   );
