@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
+import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 
 const EXT_COLORS = {
   js: "#e8c547", jsx: "#e8c547", mjs: "#e8c547", cjs: "#e8c547",
@@ -23,7 +25,7 @@ export function colorForExt(ext) {
   return `hsl(${h % 360}, 35%, 58%)`;
 }
 
-const folderColor = (depth) => new THREE.Color().setHSL(0.62, 0.1, Math.min(0.06 + depth * 0.025, 0.2));
+const folderColor = (depth) => new THREE.Color().setHSL(0.62, 0.1, Math.min(0.1 + depth * 0.03, 0.26));
 const HOVER = new THREE.Color("#ffffff");
 const folderColorOf = (f) => folderColor(f.depth);
 const fileColorOf = (f) => new THREE.Color(colorForExt(f.ext));
@@ -59,7 +61,7 @@ function makeTowerMaterial() {
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         if (vWinNormal.y > 0.5) {
-          totalEmissiveRadiance += diffuseColor.rgb * 0.3;
+          totalEmissiveRadiance += diffuseColor.rgb * 0.6;
         } else if (vWinNormal.y > -0.5) {
           bool xFace = abs(vWinNormal.x) > 0.5;
           float faceW = xFace ? vWinSize.z : vWinSize.x;
@@ -217,6 +219,7 @@ function Streets({ streets, centerLines }) {
 
 const LAMP_SPACING = 4.5, LAMP_H = 1.2;
 const LAMP_COLOR = "#ffcf85";
+const BULB_COLOR = new THREE.Color(LAMP_COLOR).multiplyScalar(4); // bright enough to bloom
 const dummy = new THREE.Object3D();
 
 // A lamp post on the block side of every road, with a halo at the bulb and a
@@ -267,7 +270,7 @@ function Lamps({ streets }) {
       bulbs.current.setMatrixAt(i, dummy.matrix);
       dummy.position.set(l.rx, l.y + 0.035, l.rz);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.set(2.6, 2.6, 1);
+      dummy.scale.set(3.2, 3.2, 1);
       dummy.updateMatrix();
       pools.current.setMatrixAt(i, dummy.matrix);
     });
@@ -284,26 +287,36 @@ function Lamps({ streets }) {
         <meshStandardMaterial color="#2a2d33" roughness={0.6} metalness={0.5} />
       </instancedMesh>
       <instancedMesh ref={bulbs} args={[box, undefined, lamps.length]}>
-        <meshBasicMaterial color={LAMP_COLOR} toneMapped={false} />
+        <meshBasicMaterial color={BULB_COLOR} toneMapped={false} />
       </instancedMesh>
       <instancedMesh ref={pools} args={[plane, undefined, lamps.length]} renderOrder={1}>
-        <meshBasicMaterial map={glowTexture} color={LAMP_COLOR} transparent opacity={0.35}
+        <meshBasicMaterial map={glowTexture} color={LAMP_COLOR} transparent opacity={0.42}
           blending={THREE.AdditiveBlending} depthWrite={false} />
       </instancedMesh>
       <points geometry={halo} renderOrder={2}>
-        <pointsMaterial map={glowTexture} color={LAMP_COLOR} size={1.3} sizeAttenuation transparent opacity={0.85}
+        <pointsMaterial map={glowTexture} color={LAMP_COLOR} size={1.8} sizeAttenuation transparent opacity={0.95}
           blending={THREE.AdditiveBlending} depthWrite={false} />
       </points>
     </group>
   );
 }
 
-// Two camera poses: "street" starts low at the south edge looking into the
-// city, "overview" shows the whole city from above. V switches between them.
+// Camera poses, V cycles through them:
+// "city" (the start): close and high, looking down about 50 degrees into the
+//   streets, so the city fills the screen. Capped in distance, so on a big
+//   repo the center fills the screen and streets stay readable.
+// "overview": the whole city from far above.
+// "street": low at the south edge, looking into the city.
+const VIEWS = ["city", "overview", "street"];
+
 function cameraPose(view, size, fov) {
+  const fit = (size / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * 1.05 + 8;
   if (view === "overview") {
-    const fit = (size / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * 1.05 + 8;
     return { pos: new THREE.Vector3(0.5, 0.62, 0.6).normalize().multiplyScalar(fit), target: new THREE.Vector3() };
+  }
+  if (view === "city") {
+    const dist = THREE.MathUtils.clamp(fit * 0.55, 22, 110);
+    return { pos: new THREE.Vector3(0.35, 1, 0.75).normalize().multiplyScalar(dist), target: new THREE.Vector3() };
   }
   const h = THREE.MathUtils.clamp(size * 0.05, 2.5, 9);
   const z = size / 2 + 3;
@@ -317,13 +330,13 @@ function Controls({ size }) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
   const keys = useRef(new Set());
-  const [view, setView] = useState("street");
+  const [view, setView] = useState("city");
 
   useEffect(() => {
     const down = (e) => {
       if (e.target.tagName === "INPUT") return;
       const k = e.key.toLowerCase();
-      if (k === "v" && !e.repeat) setView((v) => (v === "street" ? "overview" : "street"));
+      if (k === "v" && !e.repeat) setView((v) => VIEWS[(VIEWS.indexOf(v) + 1) % VIEWS.length]);
       keys.current.add(k);
     };
     const up = (e) => keys.current.delete(e.key.toLowerCase());
@@ -338,8 +351,8 @@ function Controls({ size }) {
     };
   }, []);
 
-  // New repo: back to the street view.
-  useEffect(() => setView("street"), [size]);
+  // New repo: back to the start view.
+  useEffect(() => setView("city"), [size]);
 
   useEffect(() => {
     const { pos, target } = cameraPose(view, size, camera.fov);
@@ -403,12 +416,12 @@ export default function City({ city, hover, setHover }) {
     <>
       <color attach="background" args={[NIGHT]} />
       <fog attach="fog" args={[NIGHT, s, s * 3]} />
-      <hemisphereLight args={["#3b4a78", "#06070a", 0.55]} />
+      <hemisphereLight args={["#4a5c90", "#0a0c12", 1.1]} />
       {/* Moonlight: cool and dim, but it still casts the shadows. */}
       <directionalLight
         color="#a8bbff"
         position={[-s * 0.4, s * 0.8, s * 0.3]}
-        intensity={0.9}
+        intensity={2.2}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-s * 0.7}
@@ -420,12 +433,18 @@ export default function City({ city, hover, setHover }) {
       />
       <mesh rotation-x={-Math.PI / 2} position-y={-0.01} receiveShadow>
         <planeGeometry args={[s * 8, s * 8]} />
-        <meshStandardMaterial color="#08090d" roughness={1} />
+        <meshStandardMaterial color="#121620" roughness={1} />
       </mesh>
       <Boxes items={city.folders} kind="folder" colorOf={folderColorOf} hover={hover} setHover={setHover} />
       <Boxes items={city.files} kind="file" colorOf={fileColorOf} hover={hover} setHover={setHover} />
       <Streets streets={city.streets} centerLines={city.centerLines} />
       <Controls size={city.size} />
+      {/* Soft bloom: only the brightest pixels (bulbs, lit windows) glow.
+          The composer turns off the renderer's tone mapping, so it is redone last. */}
+      <EffectComposer multisampling={4}>
+        <Bloom mipmapBlur luminanceThreshold={0.75} luminanceSmoothing={0.25} intensity={0.6} radius={0.6} />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      </EffectComposer>
     </>
   );
 }

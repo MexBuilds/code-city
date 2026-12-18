@@ -2,6 +2,28 @@
 
 Newest first. Each entry: what was decided, why, and what was rejected.
 
+## 2026-12-18 · Brighter night, closer start camera, bloom
+
+- **New start view "city":** close and high, looking down about 50 degrees at the city
+  center, at 0.55 x the overview distance (kept between 22 and 110 units). On a small
+  repo the city fills the screen. On a big one the center fills it and streets stay
+  readable instead of shrinking to dots. V now cycles city, overview, street; the low
+  street view from before is still there.
+- **More moonlight:** directional 0.9 to 2.2, hemisphere 0.55 to 1.1 with a bluer sky,
+  ground #08090d to #121620, and lighter platforms. Roads stay darker than platforms,
+  so the street grid still reads.
+- **Brighter roofs and lamps:** the roof glow in the file-type color doubled (0.3 to 0.6).
+  Bulbs are 4x the lamp color, so they pass the bloom threshold. Halos are bigger
+  (1.3 to 1.8) and light pools wider (2.6 to 3.2) and stronger (0.35 to 0.42; 0.55
+  looked like daylight).
+- **Soft bloom** with `@react-three/postprocessing`, the library roadmap step 3 already
+  planned: threshold 0.75, intensity 0.6, mipmap blur. Only bulbs and the brightest
+  windows glow. The composer turns off the renderer's own tone mapping, so an ACES
+  ToneMapping effect runs last to keep the colors as before. `postprocessing` is a
+  direct dependency because City.jsx imports `ToneMappingMode` from it.
+- **Cost:** vitejs/vite went from about 55 to about 40 fps in headless Chromium, which
+  renders without a real GPU. Not yet measured on a normal browser.
+
 ## 2026-12-18 · Night city look (asked for directly, not a roadmap step)
 
 - **Lit windows come from a shader patch** (`onBeforeCompile` on the tower's
