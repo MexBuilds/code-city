@@ -2,6 +2,28 @@
 
 Newest first. Each entry: what was decided, why, and what was rejected.
 
+## 2026-12-20 · Roadmap step 7: City.jsx split into layers
+
+- **One file per layer under `src/city/`:** AtmosphereLayer (sky, fog, moonlight), GroundLayer, PlatformsLayer, TowersLayer, StreetsLayer (roads and dashes), LampsLayer, CameraControls and PostFXLayer (bloom and tone mapping). Shared pieces live in `colors.js`, `shared.js` (geometry, glow texture), `towerMaterial.js` (window shader), `HoverBoxes.jsx` and `Strips.jsx`. `src/City.jsx` only stacks the layers. It keeps the same props and still exports `colorForExt`, so App.jsx did not change.
+- **One shared data source is a React context** (`CityProvider` / `useCity()` in `CityContext.jsx`) holding `{ city, scale, hover, setHover }`. A new feature (glow, time slider, fires, cars) is a new layer file that calls `useCity()` plus one line in City.jsx. New shared data (commit counts, bug lists) goes into the provider. Rejected: zustand or another store library, because it adds a dependency. Rejected: a hand-written store, because context is enough while hover is the only state that changes often. Hover already re-rendered the whole scene before this change.
+- **Lamps are their own layer**, no longer inside Streets, so cars or other street features can be added beside them without touching either.
+- **Fog moved from the camera controls to AtmosphereLayer.** Each component's per-frame function runs in mount order. AtmosphereLayer is mounted before CameraControls, so fog still uses the camera position before the move, as before. PostFXLayer must stay last.
+- **Pure refactor, checked:**
+  - `npm run build` and `npm run check:layout` pass.
+  - Old and new builds rendered in headless Chrome with a fake 400-file repo look the same: start, hover, overview and street views differ in at most 2 of 700,000 pixels.
+  - The WASD fly shot differed slightly, because fly speed depends on frame time.
+
+## 2026-12-20 · Roadmap step 0: GitHub token and cache
+
+- **Token stays in this browser.** It is saved in localStorage (`codecity.githubToken`) and set in a small "Token" panel next to the repo field. That panel says where the token is kept and has a red "Clear token" button. The shared client in `src/api/client.js` only calls `https://api.github.com` and throws for any other origin, so the `Authorization` header cannot leak, even to a URL taken from a `Link` header. Rejected: sessionStorage (the token would be lost on every new tab) and OAuth login (it needs a backend; still an open question).
+- **One shared client for all GitHub calls:** `ghRequest` (token, rate limit, plain errors with a `kind`), `ghCached` (cache plus ETag check), and `ghPages` (follows `Link: rel="next"`). Steps 3 to 6 should use these and never call `fetch` directly.
+- **Cache keyed by commit sha.** A tree is stored as `tree:owner/repo:commitSha` and never expires, because a sha never changes. To find the sha, the default branch is cached for 1 hour and the branch head for 5 minutes. The head is fetched with `Accept: application/vnd.github.sha`, which returns only the sha. So a reload within 5 minutes makes no requests. After that, a reload makes one small request, and when nothing changed GitHub answers 304 (not changed, which with a token does not count toward the limit). Owner and repo are lowercased in keys; branch names are not, because GitHub treats their letter case as different.
+- **localStorage, not IndexedDB.** It has a simpler API and needs no dependency. Trees are stored in their small form (`path, type, size`), so even a 3,000-file repo fits easily. When the quota is full, the oldest half of our own entries is deleted and the write is tried again; after 4 tries the app just loads without caching. Every cache error counts as a miss, so a cache problem never stops a load. Revisit IndexedDB if commit history (step 3) gets too big.
+- **Old data is better than an error.** When the rate limit is hit or the network fails, `ghCached` returns an old cached answer if there is one. So a repo you already opened still loads with 0 requests left.
+- **Rate limit is shown, not guessed.** A small badge reads the `x-ratelimit-*` headers of the "core" bucket and turns red at 0, with the reset time. The rate-limit error offers "Add a token", and a 401 (rejected token) offers "Clear token". A load served fully from the cache makes no request, so the badge stays hidden until one is made.
+- **Clearing the token also clears the cache**, so trees read with a token (maybe private) do not stay readable without it. Added after review.
+- **Review fixes:** App.jsx read `?repo=` on every render, so the URL update after the first load started a second load (2 wasted requests before; with the cache it falsely said "from cache"). It is now read once. The token panel moved out of the repo form, so Enter in it no longer rebuilds the city.
+
 ## 2026-12-18 · Brighter night, closer start camera, bloom
 
 - **New start view "city":** close and high, looking down about 50 degrees at the city

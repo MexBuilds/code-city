@@ -7,6 +7,7 @@ html, body, #root { margin: 0; height: 100%; background: #0f1218; color: #d8dce6
   border-radius: 8px; backdrop-filter: blur(6px); }
 .bar { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; padding: 6px;
   width: min(560px, calc(100% - 32px)); }
+.repo-form { display: contents; }
 .bar input { flex: 1; min-width: 0; background: #0f1218; color: inherit; border: 1px solid #2a3140;
   border-radius: 5px; padding: 8px 10px; font: inherit; }
 .bar input:focus { outline: 2px solid #4a8fd9; outline-offset: -1px; }
@@ -30,4 +31,24 @@ html, body, #root { margin: 0; height: 100%; background: #0f1218; color: #d8dce6
   border-radius: 6px; padding: 6px 9px; max-width: 420px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
 .tooltip .path { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
 .tooltip .meta { color: #5a6172; font-size: 12px; }
-@media (max-width: 720px) { .help { display: none; } .info { top: 72px; } }
+.commit { color: #6b7385; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 1px; }
+.bar button.ghost, .token button.ghost { background: transparent; color: #9aa2b3; border: 1px solid #2a3140; }
+.bar button.ghost:hover, .token button.ghost:hover:not(:disabled) { color: #d8dce6; border-color: #3a4456; }
+.bar button.has-token { color: #7fc99a; border-color: #2d4a38; }
+.token { top: calc(100% + 8px); right: 0; width: min(420px, calc(100vw - 32px)); padding: 12px; z-index: 2;
+  display: grid; gap: 10px; font-size: 13px; }
+.token p { margin: 0; color: #9aa2b3; }
+.token a { color: #7fb2ea; }
+.token-row { display: flex; gap: 8px; align-items: center; }
+.token-row button { padding: 6px 12px; }
+.token-saved { flex: 1; color: #7fc99a; font-family: ui-monospace, monospace; font-size: 12px; }
+.bar .token button.danger { background: #5a2d2a; color: #f2c4bd; }
+.bar .token button:disabled { cursor: default; opacity: 0.45; }
+.cache-row { color: #6b7385; font-size: 12px; }
+.cache-row span { flex: 1; }
+.error .link { margin-left: 10px; background: none; border: 0; padding: 0; color: #7fb2ea; font: inherit;
+  text-decoration: underline; cursor: pointer; }
+.rate { bottom: 16px; right: 16px; padding: 4px 10px; color: #6b7385; font-size: 12px; white-space: nowrap; }
+.rate.out { color: #f2a39a; border-color: #5a2d2a; }
+@media (max-width: 1180px) { .rate { bottom: 52px; } }
+@media (max-width: 720px) { .help { display: none; } .info { top: 72px; } .rate { bottom: 16px; } }
