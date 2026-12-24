@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what was decided, why, and what was rejected.
 
+## 2026-12-24 · Fixes from the review of the token and cache work
+
+- **Blank page when a smaller repo loaded under the mouse:** the hover state kept the index of a tower that the new city did not have, and restoring its color threw. Hover is now cleared together with the city swap, and `HoverBoxes` ignores an index it does not have. This bug was older than the layer split.
+- **A tree too big for localStorage no longer empties the cache.** Evicted entries are put back when the write still fails. Rejected: a fixed size limit, because the quota differs between browsers.
+- **Missing branch:** GitHub answers 422 ("No commit found"), not 404, so both now show the "Branch not found" message.
+- **A token with a character that cannot be in a header** (such as "…") is reported as a bad token, not as a network problem.
+- **An old cached answer says so.** When the branch head could not be checked (rate limit or no network), the info panel shows "Saved copy, may be out of date" instead of "from cache".
+- **The "token rejected" error goes away** when the token is cleared or replaced.
+
 ## 2026-12-20 · Roadmap step 7: City.jsx split into layers
 
 - **One file per layer under `src/city/`:** AtmosphereLayer (sky, fog, moonlight), GroundLayer, PlatformsLayer, TowersLayer, StreetsLayer (roads and dashes), LampsLayer, CameraControls and PostFXLayer (bloom and tone mapping). Shared pieces live in `colors.js`, `shared.js` (geometry, glow texture), `towerMaterial.js` (window shader), `HoverBoxes.jsx` and `Strips.jsx`. `src/City.jsx` only stacks the layers. It keeps the same props and still exports `colorForExt`, so App.jsx did not change.

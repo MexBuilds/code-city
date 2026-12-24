@@ -30,10 +30,12 @@ export default function HoverBoxes({ items, colorOf, kind, material, castShadow 
   useEffect(() => {
     if (hover?.kind !== kind || !ref.current) return;
     const mesh = ref.current;
+    const color = base[hover.index];
+    if (!color) return; // hover still points into the previous, bigger city
     mesh.setColorAt(hover.index, HOVER);
     mesh.instanceColor.needsUpdate = true;
     return () => {
-      mesh.setColorAt(hover.index, base[hover.index]);
+      mesh.setColorAt(hover.index, color);
       mesh.instanceColor.needsUpdate = true;
     };
   }, [hover, kind, base]);

@@ -136,6 +136,7 @@ export default function App() {
     setHover(null);
     try {
       const result = await fetchTree(parsed);
+      setHover(null); // the hovered tower may not exist in the new city
       setData(result);
       setStatus({ state: "done" });
       const url = new URL(location.href);
@@ -145,6 +146,11 @@ export default function App() {
       setStatus({ state: "error", message: err.message, kind: err.kind });
     }
   }, []);
+
+  // A new or cleared token makes the "token rejected" error out of date.
+  useEffect(() => {
+    setStatus((s) => (s.kind === "bad-token" ? { state: "idle" } : s));
+  }, [token]);
 
   const started = useRef(false); // StrictMode runs effects twice; save the API quota
   useEffect(() => {
@@ -229,8 +235,11 @@ export default function App() {
           </div>
           <div className="commit">
             {data.sha.slice(0, 7)}
-            {data.fromCache && <span> · from cache</span>}
+            {data.fromCache && !data.stale && <span> · from cache</span>}
           </div>
+          {data.stale && (
+            <div className="warn">Saved copy, may be out of date: GitHub could not be asked for the latest version.</div>
+          )}
           <div className="stats">
             {city.files.length.toLocaleString()} files · {(city.folders.length - 1).toLocaleString()} folders
           </div>
