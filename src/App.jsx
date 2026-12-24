@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
 import City, { colorForExt } from "./City.jsx";
+import GlowPanel from "./GlowPanel.jsx";
+import { glowLevels } from "./activity.js";
 import {
   cacheClear,
   cacheSize,
@@ -13,6 +15,7 @@ import {
   subscribe,
 } from "./github.js";
 import { layoutCity } from "./layout.js";
+import useActivity from "./useActivity.js";
 
 function formatBytes(n) {
   if (n < 1024) return `${n} B`;
@@ -20,12 +23,14 @@ function formatBytes(n) {
   return `${(n / 1024 ** 2).toFixed(1)} MB`;
 }
 
+const changes = (n) => `${n} commit${n === 1 ? "" : "s"}`;
+
 function formatTime(ms) {
   return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 // Optional GitHub token. Kept only in this browser; sent only to api.github.com.
-function TokenPanel({ token, onClose }) {
+function TokenPanel({ token, onClear, onClose }) {
   const [draft, setDraft] = useState("");
   const [cacheBytes, setCacheBytes] = useState(() => cacheSize());
   useEffect(() => setCacheBytes(cacheSize()), [token]); // clearing the token also clears the cache
@@ -42,7 +47,7 @@ function TokenPanel({ token, onClose }) {
       {token ? (
         <div className="token-row">
           <span className="token-saved">Token saved, ends in …{token.slice(-4)}</span>
-          <button type="button" className="danger" onClick={clearToken}>
+          <button type="button" className="danger" onClick={onClear}>
             Clear token
           </button>
         </div>
@@ -121,10 +126,22 @@ export default function App() {
   const [hover, setHover] = useState(null);
   const [mouse, setMouse] = useState({ x: 0, y: 0 });
   const [showToken, setShowToken] = useState(false);
+  const [glowOn, setGlowOn] = useState(false);
   const token = useSyncExternalStore(subscribe, getToken);
   const rate = useSyncExternalStore(subscribe, getRateLimit);
 
   const city = useMemo(() => (data ? layoutCity(data.entries, data.repo) : null), [data]);
+
+  // Off while another repo loads, which cancels the running requests.
+  const activity = useActivity({ data, enabled: glowOn && status.state !== "loading", token });
+  const counts = glowOn ? activity.result?.counts : null;
+  const glow = useMemo(() => (counts && city ? glowLevels(counts, city.files) : null), [counts, city]);
+
+  // Without a token the glow needs a new click, so it never spends the small limit by itself.
+  const handleClearToken = useCallback(() => {
+    setGlowOn(false);
+    clearToken();
+  }, []);
 
   const load = useCallback(async (value) => {
     const parsed = parseRepo(value);
@@ -138,6 +155,7 @@ export default function App() {
       const result = await fetchTree(parsed);
       setHover(null); // the hovered tower may not exist in the new city
       setData(result);
+      setGlowOn((on) => on && !!getToken()); // without a token, each repo needs its own click
       setStatus({ state: "done" });
       const url = new URL(location.href);
       url.searchParams.set("repo", `${parsed.owner}/${parsed.repo}`);
@@ -173,7 +191,7 @@ export default function App() {
     <div className="app" onPointerMove={(e) => setMouse({ x: e.clientX, y: e.clientY })}>
       {city ? (
         <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: 50, near: 0.1, far: 2000 }}>
-          <City city={city} hover={hover} setHover={setHover} />
+          <City city={city} hover={hover} setHover={setHover} glow={glow} />
         </Canvas>
       ) : (
         <div className="empty">Paste a public GitHub repo to build its city.</div>
@@ -207,7 +225,7 @@ export default function App() {
         >
           {token ? "Token on" : "Token"}
         </button>
-        {showToken && <TokenPanel token={token} onClose={() => setShowToken(false)} />}
+        {showToken && <TokenPanel token={token} onClear={handleClearToken} onClose={() => setShowToken(false)} />}
       </div>
 
       {status.state === "error" && !showToken && (
@@ -219,7 +237,7 @@ export default function App() {
             </button>
           )}
           {status.kind === "bad-token" && token && (
-            <button type="button" className="link" onClick={clearToken}>
+            <button type="button" className="link" onClick={handleClearToken}>
               Clear token
             </button>
           )}
@@ -251,6 +269,16 @@ export default function App() {
               </li>
             ))}
           </ul>
+          <GlowPanel
+            on={glowOn}
+            onToggle={() => setGlowOn((v) => !v)}
+            activity={activity}
+            lit={!!glow?.some((g) => g > 0)}
+            hasToken={!!token}
+            rate={rate}
+            onAddToken={() => setShowToken(true)}
+            onClearToken={handleClearToken}
+          />
         </div>
       )}
 
@@ -265,6 +293,8 @@ export default function App() {
           <div className="path">{hover.kind === "folder" ? `${hovered.path}/` : hovered.path}</div>
           <div className="meta">
             {hover.kind === "file" ? formatBytes(hovered.size) : `${hovered.files.toLocaleString()} files`}
+            {hover.kind === "file" && counts && ` · changed in ${changes(counts.get(hovered.path) || 0)}`}
+            {hover.kind === "file" && counts && activity.result.read < activity.result.total && " so far"}
           </div>
         </div>
       )}

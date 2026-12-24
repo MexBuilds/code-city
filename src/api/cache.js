@@ -92,7 +92,15 @@ export function cacheTouch(key, entry) {
   return cacheWrite(key, entry.value, entry.etag);
 }
 
+// Goes up on every clear. A request that started before a clear must not save its
+// answer after it, so writers compare this from before and after the request.
+let generation = 0;
+export function cacheGeneration() {
+  return generation;
+}
+
 export function cacheClear() {
+  generation++;
   const ls = storage();
   if (!ls) return;
   try {

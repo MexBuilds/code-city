@@ -2,7 +2,7 @@
 // Later features (commits, issues) should call ghRequest / ghCached / ghPages
 // instead of fetch, so they get the token, friendly errors and the cache for free.
 
-import { cacheClear, cacheRead, cacheTouch, cacheWrite } from "./cache.js";
+import { cacheClear, cacheGeneration, cacheRead, cacheTouch, cacheWrite } from "./cache.js";
 
 export const API = "https://api.github.com";
 const TOKEN_KEY = "codecity.githubToken";
@@ -73,7 +73,7 @@ function readRateLimit(headers) {
 
 // ---------- errors ----------
 
-// kind: "not-found" | "rate-limit" | "bad-token" | "forbidden" | "network" | "http"
+// kind: "not-found" | "rate-limit" | "bad-token" | "forbidden" | "network" | "aborted" | "http"
 export class GitHubError extends Error {
   constructor(message, { kind, status = 0, reset = null } = {}) {
     super(message);
@@ -138,8 +138,9 @@ function resolve(pathOrUrl) {
 }
 
 // One request. Returns { data, status, headers, etag }; status 304 has data = null.
-// Options: accept (media type), etag (sends If-None-Match), notFound (404 message), text (read body as text).
-export async function ghRequest(pathOrUrl, { accept = "application/vnd.github+json", etag, notFound, text } = {}) {
+// Options: accept (media type), etag (sends If-None-Match), notFound (404 message), text (read body as text),
+// signal (AbortSignal; an aborted request throws kind "aborted").
+export async function ghRequest(pathOrUrl, { accept = "application/vnd.github+json", etag, notFound, text, signal } = {}) {
   const url = resolve(pathOrUrl);
   // fetch() throws on such a header, which would look like a network problem.
   if (/[^\x21-\x7e]/.test(token)) {
@@ -151,17 +152,27 @@ export async function ghRequest(pathOrUrl, { accept = "application/vnd.github+js
   if (token) headers.Authorization = `Bearer ${token}`;
   if (etag) headers["If-None-Match"] = etag;
 
+  const dropped = () =>
+    signal?.aborted
+      ? new GitHubError("Request cancelled.", { kind: "aborted" })
+      : new GitHubError("Could not reach GitHub. Check your internet connection.", { kind: "network" });
   let res;
   try {
-    res = await fetch(url, { headers });
+    res = await fetch(url, { headers, signal });
   } catch {
-    throw new GitHubError("Could not reach GitHub. Check your internet connection.", { kind: "network" });
+    throw dropped();
   }
+  if (signal?.aborted) throw dropped(); // its rate limit may belong to an old token
   readRateLimit(res.headers);
 
   if (res.status === 304) return { data: null, status: 304, headers: res.headers, etag };
   if (!res.ok) throw await errorFor(res, notFound);
-  const data = text || accept.endsWith(".sha") ? (await res.text()).trim() : await res.json();
+  let data;
+  try {
+    data = text || accept.endsWith(".sha") ? (await res.text()).trim() : await res.json();
+  } catch {
+    throw dropped(); // the connection broke while the body was loading
+  }
   return { data, status: res.status, headers: res.headers, etag: res.headers.get("etag") };
 }
 
@@ -177,6 +188,8 @@ export async function ghCached(pathOrUrl, { key, maxAge = 5 * 60 * 1000, transfo
   const entry = cacheRead(key);
   if (entry && Date.now() - entry.savedAt < maxAge) return { data: entry.value, source: "cache" };
 
+  const generation = cacheGeneration();
+  const cleared = () => generation !== cacheGeneration(); // then nothing may be saved
   let res;
   try {
     res = await ghRequest(pathOrUrl, { ...options, etag: entry?.etag || undefined });
@@ -185,22 +198,22 @@ export async function ghCached(pathOrUrl, { key, maxAge = 5 * 60 * 1000, transfo
     throw err;
   }
   if (res.status === 304 && entry) {
-    cacheTouch(key, entry);
+    if (!cleared()) cacheTouch(key, entry);
     return { data: entry.value, source: "revalidated" };
   }
   const data = transform(res.data);
-  cacheWrite(key, data, res.etag);
+  if (!cleared()) cacheWrite(key, data, res.etag);
   return { data, source: "network" };
 }
 
-function nextLink(headers) {
+export function nextLink(headers) {
   const link = headers.get("link") || "";
   const m = link.match(/<([^>]+)>;\s*rel="next"/);
   return m ? m[1] : null;
 }
 
 // Follows GitHub's Link header through a list endpoint (commits, issues, ...).
-// Returns all items. onPage(items, pageNumber) lets callers show progress.
+// Returns all items. onPage(items, pageNumber, hasMore) lets callers show progress.
 export async function ghPages(path, { perPage = 100, maxPages = 10, onPage, ...options } = {}) {
   const first = new URL(path, API);
   if (!first.searchParams.has("per_page")) first.searchParams.set("per_page", String(perPage));
@@ -210,8 +223,8 @@ export async function ghPages(path, { perPage = 100, maxPages = 10, onPage, ...o
     const res = await ghRequest(url, options);
     const batch = Array.isArray(res.data) ? res.data : [];
     items.push(...batch);
-    onPage?.(batch, page);
     url = nextLink(res.headers);
+    onPage?.(batch, page, !!url);
   }
   return items;
 }

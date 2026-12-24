@@ -6,7 +6,8 @@ import { useCity } from "./CityContext.jsx";
 
 // One instanced mesh of boxes ({x, y, z, w, h, d}) that can be hovered.
 // `kind` tags the hover state ({kind, index}) so App.jsx knows what is hovered.
-export default function HoverBoxes({ items, colorOf, kind, material, castShadow }) {
+// `geometry` is for a layer that needs its own per-instance attributes.
+export default function HoverBoxes({ items, colorOf, kind, material, geometry = box, castShadow }) {
   const { hover, setHover } = useCity();
   const ref = useRef();
   const base = useMemo(() => items.map(colorOf), [items, colorOf]);
@@ -45,7 +46,7 @@ export default function HoverBoxes({ items, colorOf, kind, material, castShadow 
     <instancedMesh
       key={items.length}
       ref={ref}
-      args={[box, undefined, items.length]}
+      args={[geometry, undefined, items.length]}
       castShadow={castShadow}
       receiveShadow
       onPointerMove={(e) => {

@@ -49,6 +49,17 @@ A "busy" file is one that changes often (many commits touch it).
   around bright pixels) with `@react-three/postprocessing`.
 - Add a toggle, because glow hides the file type colors.
 
+**Done 2026-12-24.** Different from the plan above:
+
+- It is off until asked for. Without a token one click reads at most 30
+  commits, and "Read more" continues from there.
+- Merges, bot commits and commits with over 300 files do not count, and
+  lockfiles never glow.
+- The bloom pass was already there, so only the tower shader changed. Quiet
+  towers dim while the glow is on.
+- For step 6: the saved history has no authors yet. Add them in
+  `src/activity.js` and raise its `VERSION`.
+
 ## 4. Time travel slider
 
 A slider under the city that moves through the repo's history.
