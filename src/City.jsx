@@ -14,9 +14,9 @@ export { colorForExt } from "./city/colors.js";
 // hover state from CityProvider (useCity), so a new feature is a new layer here.
 // Order matters in two places: AtmosphereLayer must come before CameraControls
 // (fog uses the camera position before it moves), and PostFXLayer stays last.
-export default function City({ city, hover, setHover }) {
+export default function City({ city, hover, setHover, glow }) {
   return (
-    <CityProvider city={city} hover={hover} setHover={setHover}>
+    <CityProvider city={city} hover={hover} setHover={setHover} glow={glow}>
       <AtmosphereLayer />
       <GroundLayer />
       <PlatformsLayer />

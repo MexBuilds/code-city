@@ -2,6 +2,19 @@
 
 Newest first. Each entry: what was decided, why, and what was rejected.
 
+## 2026-12-24 · Roadmap step 3: glow for busy files
+
+- **Off until asked for.** The "Glow: busy files" button starts the requests. With a token it stays on for the next repo; without one, each repo needs its own click, because one run can use half of the 60 requests per hour.
+- **Cost:** one list request per 100 commits (at most 5, or 1 without a token), then one per commit: at most 300 with a token, 30 per click without. 6 run at once, and a run stops when 5 requests of the limit are left. The first commit is read alone, because after a page reload only its answer tells how many are left. Merges and bots are dropped from the list before any request is spent on them.
+- **Not counted:** commits with over 300 files (one mass reformat says nothing about busy files; paging through them costs up to 10 requests each). Lockfiles never glow, but the tooltip shows their count. Renames are followed, so a moved file keeps its changes, unless the move itself is in a commit that is not counted.
+- **Scale:** log, with full glow at the 90th percentile of files changed at least twice, and never below 4 changes. A single change does not glow. Rejected: a linear scale, where one very busy file makes all others look quiet.
+- **One cache entry per repo** (`commits:owner/repo`) with each path stored once. A new head only reads the new commits, and a stopped run goes on where it was. Rejected: one entry per commit, because 300 entries would push saved trees out of localStorage. Rejected: IndexedDB, not needed at this size. The current history also stays in memory, so "Read more" goes on when storage is blocked or full.
+- **Partial results are shown and labelled** ("80 commits, 30 read so far", and how many could not be read) when the budget, the rate limit or the network stops a run.
+- **Look:** a per-tower `aGlow` value in the tower shader, from dim red to bright orange, and only the busiest towers pass the bloom threshold. Quiet towers dim while the glow is on. The first try without that was hard to read: bright roofs in file-type colors competed with the glow, and tone mapping turned the light orange into cream. `aGlow` lives on a copy of the box geometry, because the original is shared by every layer.
+- **A button, not a checkbox:** camera keys are ignored while an input has focus, so WASD would stop after a click.
+- **Older bug fixed on the way:** a request that was running when the token was cleared could still save its (maybe private) answer to the cache. `ghCached` now checks for that.
+- **Checked:** `npm run check:activity` (new, also in CI) tests the counting and the requests against a fake GitHub. In headless Chromium with a fake 320-file repo, the glow turned off looks exactly like before (0 pixels differ outside the info panel). Not yet measured: speed on a real GPU.
+
 ## 2026-12-24 · Fixes from the review of the token and cache work
 
 - **Blank page when a smaller repo loaded under the mouse:** the hover state kept the index of a tower that the new city did not have, and restoring its color threw. Hover is now cleared together with the city swap, and `HoverBoxes` ignores an index it does not have. This bug was older than the layer split.
