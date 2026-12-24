@@ -93,8 +93,10 @@ async function errorFor(res, notFound) {
   const retryAfter = Number(res.headers.get("retry-after"));
   const resetHeader = Number(res.headers.get("x-ratelimit-reset"));
 
-  if (res.status === 404) {
-    return new GitHubError(notFound || "Not found on GitHub.", { kind: "not-found", status: 404 });
+  // GitHub answers 422, not 404, when a branch or commit does not exist.
+  const noCommit = res.status === 422 && /^no commit found/i.test(apiMessage);
+  if (res.status === 404 || noCommit) {
+    return new GitHubError(notFound || "Not found on GitHub.", { kind: "not-found", status: res.status });
   }
   if (res.status === 401) {
     return new GitHubError("GitHub rejected your token (it may be expired or mistyped). Clear it or paste a new one.", {
@@ -139,6 +141,12 @@ function resolve(pathOrUrl) {
 // Options: accept (media type), etag (sends If-None-Match), notFound (404 message), text (read body as text).
 export async function ghRequest(pathOrUrl, { accept = "application/vnd.github+json", etag, notFound, text } = {}) {
   const url = resolve(pathOrUrl);
+  // fetch() throws on such a header, which would look like a network problem.
+  if (/[^\x21-\x7e]/.test(token)) {
+    throw new GitHubError("Your token contains a character that tokens never have. Clear it and paste it again.", {
+      kind: "bad-token",
+    });
+  }
   const headers = { Accept: accept, "X-GitHub-Api-Version": "2022-11-28" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (etag) headers["If-None-Match"] = etag;

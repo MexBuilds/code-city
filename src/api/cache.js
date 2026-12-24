@@ -34,6 +34,7 @@ function cacheKeys(ls) {
 }
 
 // Drops the oldest half of our entries to make room. Never touches other keys.
+// Returns the dropped [key, raw] pairs, so they can be put back.
 function evictOldest(ls) {
   const entries = cacheKeys(ls).map((k) => {
     let savedAt = 0;
@@ -44,12 +45,17 @@ function evictOldest(ls) {
   });
   entries.sort((a, b) => a.savedAt - b.savedAt);
   const drop = Math.max(1, Math.ceil(entries.length / 2));
-  for (const { k } of entries.slice(0, drop)) ls.removeItem(k);
-  return entries.length > 0;
+  return entries.slice(0, drop).map(({ k }) => {
+    const raw = ls.getItem(k);
+    ls.removeItem(k);
+    return [k, raw];
+  });
 }
 
 // Returns true when saved. On a full quota it evicts old entries and retries
 // a few times, then gives up quietly (the app simply loads without cache).
+// If the value never fits, the evicted entries are put back: one huge repo must
+// not cost the user every other saved repo.
 export function cacheWrite(key, value, etag = null) {
   const ls = storage();
   if (!ls) return false;
@@ -59,6 +65,7 @@ export function cacheWrite(key, value, etag = null) {
   } catch {
     return false;
   }
+  const evicted = [];
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       ls.setItem(PREFIX + key, raw);
@@ -66,12 +73,17 @@ export function cacheWrite(key, value, etag = null) {
     } catch {
       try {
         ls.removeItem(PREFIX + key);
-        if (!evictOldest(ls)) return false;
+        const dropped = evictOldest(ls);
+        if (!dropped.length) break;
+        evicted.push(...dropped);
       } catch {
-        return false;
+        break;
       }
     }
   }
+  try {
+    for (const [k, old] of evicted) ls.setItem(k, old);
+  } catch {}
   return false;
 }
 

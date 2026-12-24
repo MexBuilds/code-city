@@ -30,22 +30,23 @@ async function defaultBranch(owner, repo) {
 // The commit sha a branch points at. Branches move, so this is re-checked after
 // 5 minutes (a cheap request that returns only the sha).
 async function headCommit(owner, repo, branch) {
-  const { data } = await ghCached(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`, {
+  const { data, source } = await ghCached(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`, {
     key: `head:${slug(owner, repo)}:${branch}`,
     maxAge: 5 * MINUTE,
     accept: "application/vnd.github.sha",
     notFound: `Branch "${branch}" not found in ${owner}/${repo}.`,
   });
-  return data;
+  return { sha: data, stale: source === "stale" };
 }
 
-// Returns { owner, repo, branch, sha, entries, truncated, fromCache }.
+// Returns { owner, repo, branch, sha, entries, truncated, fromCache, stale }.
+// stale: GitHub could not be asked where the branch is now, so the sha may be old.
 // entries: [{ path, type: "blob" | "tree", size }]
 // The tree is cached by commit sha, which never changes, so reloading a repo
 // whose branch has not moved makes no tree request.
 export async function fetchTree({ owner, repo, branch }) {
   if (!branch) branch = await defaultBranch(owner, repo);
-  const sha = await headCommit(owner, repo, branch);
+  const { sha, stale } = await headCommit(owner, repo, branch);
   const { data, source } = await ghCached(`/repos/${owner}/${repo}/git/trees/${sha}?recursive=1`, {
     key: `tree:${slug(owner, repo)}:${sha}`,
     maxAge: Infinity,
@@ -57,5 +58,14 @@ export async function fetchTree({ owner, repo, branch }) {
         .map((e) => ({ path: e.path, type: e.type, size: e.size || 0 })),
     }),
   });
-  return { owner, repo, branch, sha, entries: data.entries, truncated: data.truncated, fromCache: source !== "network" };
+  return {
+    owner,
+    repo,
+    branch,
+    sha,
+    entries: data.entries,
+    truncated: data.truncated,
+    fromCache: source !== "network",
+    stale,
+  };
 }
